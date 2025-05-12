@@ -56,7 +56,7 @@ def best_replacement_lot(loss_lot, lots):
     """Finds the best replacement lot for a loss lot.
 
     The search starts from the earliest buy, and continues forward in time. A
-    replacement lot must be within 30 days on either side of the loss sale, not
+    replacement lot must be within 60 days on either side of the loss sale, not
     be part of the same lot, and not already have been used as a replacement.
     If there is only one lot bought on the first such day, then that is
     returned. It may be for fewer, the same, or more shares than the loss lot.
@@ -84,9 +84,9 @@ def best_replacement_lot(loss_lot, lots):
     lots.sort(cmp=lots_lib.Lot.cmp_by_original_buy_date)
     possible_replacement_lots = []
     for lot in lots:
-        if abs(loss_lot.sell_date - lot.buy_date) > datetime.timedelta(days=30):
-            # A replacement lot must be within 61 days (30 before, day of, and
-            # 30 after) of the sale.
+        if abs(loss_lot.sell_date - lot.buy_date) > datetime.timedelta(days=60):
+            # A replacement lot must be within 121 days (60 before, day of, and
+            # 60 after) of the sale.
             continue
         if loss_lot is lot or (loss_lot.buy_lot != '' and
                                loss_lot.buy_lot == lot.buy_lot):
@@ -152,7 +152,7 @@ def wash_one_lot(loss_lot, lots, logger=logger_lib.NullLogger()):
     replacement lot has more shares than the loss lot) then it will be split
     and the second part of the lot will be added to lots.
 
-    A replacement lot is one that is purchased within 30 days of the loss_lot's
+    A replacement lot is one that is purchased within 60 days of the loss_lot's
     sale, not already used as a replacement, and not part of the same lot as
     the loss_lot.
 
