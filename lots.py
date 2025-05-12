@@ -35,12 +35,12 @@ class Lot(object):
                    'adjusted_buy_date', 'basis', 'adjusted_basis', 'sell_date',
                    'proceeds', 'adjustment_code', 'adjustment',
                    'form_position', 'buy_lot', 'replacement_for',
-                   'is_replacement', 'loss_processed']
+                   'is_replacement', 'loss_processed', 'washes']
 
     def __init__(self, num_shares, symbol, description, buy_date,
                  adjusted_buy_date, basis, adjusted_basis, sell_date, proceeds,
                  adjustment_code, adjustment, form_position, buy_lot,
-                 replacement_for, is_replacement, loss_processed):
+                 replacement_for, is_replacement, loss_processed, washes):
         """Initializes a lot.
 
         Args:
@@ -73,6 +73,8 @@ class Lot(object):
                 replacement shares once.
             loss_processed: A boolean, whether this lot is a loss and has
                 already been processed for a potential wash sale.
+            washes: A list of tuples (YEAR,LOSS) tracking the losses by year that
+                are propagated from the loss lots.
         """
         self.num_shares = num_shares
         self.symbol = symbol
@@ -90,6 +92,7 @@ class Lot(object):
         self.replacement_for = replacement_for
         self.is_replacement = is_replacement
         self.loss_processed = loss_processed
+        self.washes = washes
 
         # The lot number is only used to sort otherwise equivalent lots.
         global _LOT_COUNT
@@ -149,7 +152,8 @@ class Lot(object):
                 '{}'.format(self.buy_lot),
                 '{}'.format(','.join(self.replacement_for)),
                 '{}'.format(self.is_replacement),
-                '{}'.format(self.loss_processed)]
+                '{}'.format(self.loss_processed),
+                '{}'.format(self.show_washes())]
 
     @staticmethod
     def cmp_by_buy_date(a, b):
@@ -202,6 +206,8 @@ class Lot(object):
             return 1
         return a._lot_number < b._lot_number
 
+    def show_washes(self):
+        return '|'.join(map(lambda w: str(w[0]) + ':' + str(w[1]), self.washes))
 
 class Lots(object):
     """Contains a set of lots."""
@@ -223,7 +229,8 @@ class Lots(object):
         'buy_lot': 'Buy Lot',
         'replacement_for': 'Replacement For',
         'is_replacement': 'Is Replacement',
-        'loss_processed': 'Loss Processed'
+        'loss_processed': 'Loss Processed',
+        'washes': 'Washes'
     }
 
     # A map of Lot field name to short strings naming the column.
@@ -243,7 +250,8 @@ class Lots(object):
         'buy_lot': 'BuyLot',
         'replacement_for': 'ReplFor',
         'is_replacement': 'IsRepl',
-        'loss_processed': 'Processed'
+        'loss_processed': 'Processed',
+        'washes': 'Washes',
     }
 
     def __init__(self, lots):
@@ -477,6 +485,11 @@ class Lots(object):
                 return value.split('|')
             return []
 
+        def convert_to_washes(value):
+            if value:
+                return list(map(lambda w: tuple(map(int, w.split(':'))), value.split('|')))
+            return []
+
         reader = csv.DictReader(data, fieldnames=Lot.FIELD_NAMES)
         header_row = reader.next()
         if header_row != Lots.HEADERS:
@@ -499,6 +512,7 @@ class Lots(object):
                 'replacement_for'])
             row['is_replacement'] = convert_to_bool(row['is_replacement'])
             row['loss_processed'] = convert_to_bool(row['loss_processed'])
+            row['washes'] = convert_to_washes(row['washes'])
             lots.append(Lot(**row))
         return Lots(lots)
 
@@ -557,4 +571,5 @@ class Lots(object):
                 lot.replacement_for)
             row['is_replacement'] = convert_from_bool(lot.is_replacement)
             row['loss_processed'] = convert_from_bool(lot.loss_processed)
+            row['washes'] = lot.show_washes()
             writer.writerow(row)

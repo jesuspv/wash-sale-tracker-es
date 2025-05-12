@@ -24,6 +24,11 @@ def _split_lot(num_shares, lot, lots, logger, type_of_lot,
     new_lot_portion = float(lot.num_shares - num_shares) / float(lot.num_shares)
 
     new_lot = copy.deepcopy(lot)
+
+    if lot.washes:
+        lot    .washes = [(y, int(round(existing_lot_portion * v))) for y, v in lot    .washes]
+        new_lot.washes = [(y, int(round(     new_lot_portion * v))) for y, v in new_lot.washes]
+
     new_lot.num_shares -= num_shares
     new_lot.basis = int(round(new_lot.basis * new_lot_portion))
     new_lot.adjusted_basis = int(round(new_lot.adjusted_basis *
@@ -188,6 +193,8 @@ def wash_one_lot(loss_lot, lots, logger=logger_lib.NullLogger()):
     replacement_lot.is_replacement = True
     replacement_lot.replacement_for.extend(loss_lot.replacement_for)
     replacement_lot.replacement_for.append(loss_lot.buy_lot)
+    replacement_lot.washes.extend(loss_lot.washes)
+    replacement_lot.washes.append((loss_lot.sell_date.year, loss_lot.proceeds - loss_lot.basis))
     replacement_lot.adjusted_basis += loss_lot.adjustment
     replacement_lot.adjusted_buy_date -= (
         loss_lot.sell_date - loss_lot.adjusted_buy_date)
