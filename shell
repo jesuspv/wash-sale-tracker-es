@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+
+export NIXPKGS_ALLOW_INSECURE=1
+nix-shell -p 'python2.withPackages (ps: with ps; [ terminaltables colorclass ])'
