@@ -1,6 +1,6 @@
 # wash-sale-tracker
 
-Software that calculates wash sale adjustments for US taxes.
+Software that calculates wash sale adjustments for ES taxes.
 
 Note that the author is not a CPA or tax expert. This program most certainly contains bugs.
 
