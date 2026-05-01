@@ -9,4 +9,4 @@ set -o pipefail
 INPUT=$1
 OUTPUT=$2
 
-python2 wash.py -w "$INPUT" -o "$OUTPUT" "${@:3}"
+python3 wash.py -w "$INPUT" -o "$OUTPUT" "${@:3}"

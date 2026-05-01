@@ -17,7 +17,7 @@ The script runs best in interactive mode if these two dependencies are installed
 
 To use the program from a terminal, run:
 
-`python2 wash.py -w dummy_example.csv -o out.csv`
+`python3 wash.py -w dummy_example.csv -o out.csv`
 
 The csv file must have one buy or buy-sell trade per row. Each row must have all of the following columns, but the optional ones can remain blank:
 
@@ -51,8 +51,8 @@ If multiple lots are bought on the same day and sold on the same day (though the
 If you commit changes to this software, make sure all tests are passing. To verify that all the tests pass:
 
 ```
-python2 lots_test.py
-python2 wash_test.py
-python2 run_integ_tests.py
+python3 lots_test.py
+python3 wash_test.py
+python3 run_integ_tests.py
 ```
 

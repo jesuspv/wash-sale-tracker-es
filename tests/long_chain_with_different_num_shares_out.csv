@@ -1,4 +1,4 @@
-Num Shares,Symbol,Description,Buy Date,Adjusted Buy Date,Basis,Adjusted Basis,Sell Date,Proceeds,Adjustment Code,Adjustment,Form Position,Buy Lot,Replacement For,Is Replacement,Loss Processed
+Num Shares,Symbol,Description,Buy Date,Adjusted Buy Date,Basis,Adjusted Basis,Sell Date,Proceeds,Adjustment Code,Adjustment,Form Position,Buy Lot,Replacement For,Is Replacement,Loss Processed,Washes
 3,ABC,,02/01/2015,,180000,,02/02/2015,150000,W,30000,,1,,,True
 3,ABC,,03/01/2015,02/28/2015,180000,210000,03/02/2015,150000,W,60000,,2,1,True,True
 3,ABC,,03/01/2015,02/27/2015,180000,240000,03/02/2015,150000,W,90000,,3,1|2,True,True

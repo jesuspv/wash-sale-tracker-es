@@ -1,7 +1,8 @@
 import copy
 import datetime
 import unittest
-import StringIO
+from io import StringIO
+from functools import cmp_to_key
 
 import lots as lots_lib
 
@@ -15,11 +16,11 @@ class TestLots(unittest.TestCase):
             'Num Shares,Symbol,Description,Buy Date,Adjusted Buy Date,Basis,'
             'Adjusted Basis,Sell Date,Proceeds,Adjustment Code,Adjustment,'
             'Form Position,Buy Lot,Replacement For,Is Replacement,'
-            'Loss Processed',
+            'Loss Processed,Washes',
             '10,ABC,A,9/15/2014,9/14/2014,2000,2100,10/5/2014,1800,W,200,form1,'
-            'lot1,lot3|lot4,true,true',
-            '10,ABC,A,9/15/2014,,2000,,10/5/2014,1800,W,200,form2,lot2,,false,',
-            '20,ABC,A,9/25/2014,,3000,,11/5/2014,1800,,,,,,'
+            'lot1,lot3|lot4,true,true,',
+            '10,ABC,A,9/15/2014,,2000,,10/5/2014,1800,W,200,form2,lot2,,false,,',
+            '20,ABC,A,9/25/2014,,3000,,11/5/2014,1800,,,,,,,'
         ]
         lots = lots_lib.Lots.create_from_csv_data(csv_data)
         expected_lots_rows = []
@@ -62,18 +63,18 @@ class TestLots(unittest.TestCase):
             datetime.date(2014, 11, 5), 1800, '', 0, '', '', [], False, False))
         lots = lots_lib.Lots(lots_rows)
 
-        actual_output = StringIO.StringIO()
+        actual_output = StringIO()
         lots.write_csv_data(actual_output)
 
         expected_csv_data = [
             'Num Shares,Symbol,Description,Buy Date,Adjusted Buy Date,Basis,'
             'Adjusted Basis,Sell Date,Proceeds,Adjustment Code,Adjustment,'
             'Form Position,Buy Lot,Replacement For,Is Replacement,'
-            'Loss Processed',
+            'Loss Processed,Washes',
             '10,ABC,A,09/15/2014,09/14/2014,2000,2100,10/05/2014,1800,W,200,'
-            'form1,lot1,lot3|lot4,True,True',
-            '10,ABC,A,09/15/2014,,2000,,10/05/2014,1800,W,200,form2,lot2,,,',
-            '20,ABC,A,09/25/2014,,3000,,11/05/2014,1800,,,,_1,,,'
+            'form1,lot1,lot3|lot4,True,True,',
+            '10,ABC,A,09/15/2014,,2000,,10/05/2014,1800,W,200,form2,lot2,,,,',
+            '20,ABC,A,09/25/2014,,3000,,11/05/2014,1800,,,,_1,,,,'
         ]
 
         actual_output.seek(0)
@@ -86,14 +87,14 @@ class TestLots(unittest.TestCase):
             'Num Shares,Symbol,Description,Buy Date,Adjusted Buy Date,Basis,'
             'Adjusted Basis,Sell Date,Proceeds,Adjustment Code,Adjustment,'
             'Form Position,Buy Lot,Replacement For,Is Replacement,'
-            'Loss Processed',
+            'Loss Processed,Washes',
             '10,ABC,A,09/15/2014,09/14/2014,2000,2100,10/05/2014,1800,W,200,'
-            'form1,lot1,lot3|lot4,True,True',
-            '10,ABC,A,09/15/2014,,2000,,10/05/2014,1800,W,200,form2,lot2,,,',
-            '20,ABC,A,09/25/2014,,3000,,11/05/2014,1800,,,,_1,,,'
+            'form1,lot1,lot3|lot4,True,True,',
+            '10,ABC,A,09/15/2014,,2000,,10/05/2014,1800,W,200,form2,lot2,,,,',
+            '20,ABC,A,09/25/2014,,3000,,11/05/2014,1800,,,,_1,,,,'
         ]
         lots = lots_lib.Lots.create_from_csv_data(csv_data)
-        actual_output = StringIO.StringIO()
+        actual_output = StringIO()
         lots.write_csv_data(actual_output)
         actual_output.seek(0)
         self.assertSequenceEqual(
@@ -170,7 +171,7 @@ class TestLots(unittest.TestCase):
             datetime.date(2014, 9, 3), 0, 0, datetime.date(2014, 10, 6), 0, '',
             0, 'form1', '', [], False, False))
 
-        lots.sort(cmp=lots_lib.Lot.cmp_by_buy_date)
+        lots.sort(key=cmp_to_key(lots_lib.Lot.cmp_by_buy_date))
         self.assertTrue(lots == expected)
 
     def test_compare_by_original_buy_date(self):
@@ -226,7 +227,7 @@ class TestLots(unittest.TestCase):
             datetime.date(2014, 9, 3), 0, 0, datetime.date(2014, 10, 6), 0, '',
             0, 'form1', '', [], False, False))
 
-        lots.sort(cmp=lots_lib.Lot.cmp_by_original_buy_date)
+        lots.sort(key=cmp_to_key(lots_lib.Lot.cmp_by_original_buy_date))
         self.assertTrue(lots == expected)
 
     def test_compare_by_sell_date(self):
@@ -282,7 +283,7 @@ class TestLots(unittest.TestCase):
             datetime.date(2014, 9, 2), 0, 0, None, 0, '', 0, 'form1', '', [],
             False, False))
 
-        lots.sort(cmp=lots_lib.Lot.cmp_by_sell_date)
+        lots.sort(key=cmp_to_key(lots_lib.Lot.cmp_by_sell_date))
         self.assertTrue(lots == expected)
 
     def test_contents_equal(self):
