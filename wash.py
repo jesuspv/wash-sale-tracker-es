@@ -91,8 +91,8 @@ def best_replacement_lot(loss_lot, lots):
     possible_replacement_lots = []
     for lot in lots:
         if abs(loss_lot.sell_date - lot.buy_date) > datetime.timedelta(days=60):
-            # A replacement lot must be within 121 days (60 before, day of, and
-            # 60 after) of the sale.
+            # Spanish anti-loss rule: replacement lot must be within ~2 months
+            # (60 days) on either side of the loss sale.
             continue
         if loss_lot is lot or (loss_lot.buy_lot != '' and
                                loss_lot.buy_lot == lot.buy_lot):

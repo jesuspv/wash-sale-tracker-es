@@ -70,12 +70,12 @@ class TestBestReplacementLot(unittest.TestCase):
                                                     2012, 7, 1, 200)
         self.small_first_gain = create_lot(5, 2012, 1, 1, 100, 2012, 6, 1, 200)
         self.large_first_gain = create_lot(20, 2012, 1, 1, 100, 2012, 6, 1, 200)
-        self.second_gain = create_lot(10, 2012, 3, 1, 150, 2012, 8, 1, 250)
+        self.second_gain = create_lot(10, 2012, 3, 15, 150, 2012, 8, 1, 250)
         self.unsold = create_lot(10, 2012, 1, 5, 130)
-        self.days_early_31 = create_lot(10, 2011, 12, 10, 130)
-        self.days_early_30 = create_lot(10, 2011, 12, 11, 130)
-        self.days_after_30 = create_lot(10, 2012, 2, 9, 130)
-        self.days_after_31 = create_lot(10, 2012, 2, 10, 130)
+        self.days_early_61 = create_lot(10, 2011, 11, 10, 130)
+        self.days_early_60 = create_lot(10, 2011, 11, 11, 130)
+        self.days_after_60 = create_lot(10, 2012, 3, 10, 130)
+        self.days_after_61 = create_lot(10, 2012, 3, 11, 130)
         self.gain_just_before_loss = create_lot(10, 2012, 1, 1, 100,
                                                     2012, 1, 5, 200)
 
@@ -102,22 +102,22 @@ class TestBestReplacementLot(unittest.TestCase):
         lots = lots_lib.Lots([self.second_gain, self.loss])
         self.assertLotIsNone(wash.best_replacement_lot(self.loss, lots))
 
-    def test_no_replacement_31_days_before(self):
-        lots = lots_lib.Lots([self.days_early_31])
+    def test_no_replacement_61_days_before(self):
+        lots = lots_lib.Lots([self.days_early_61])
         self.assertLotIsNone(wash.best_replacement_lot(self.loss, lots))
 
-    def test_no_replacement_31_days_after(self):
-        lots = lots_lib.Lots([self.days_after_31])
+    def test_no_replacement_61_days_after(self):
+        lots = lots_lib.Lots([self.days_after_61])
         self.assertLotIsNone(wash.best_replacement_lot(self.loss, lots))
 
-    def test_replacement_30_days_before(self):
-        lots = lots_lib.Lots([self.days_early_30])
-        self.assertSameLot(self.days_early_30,
+    def test_replacement_60_days_before(self):
+        lots = lots_lib.Lots([self.days_early_60])
+        self.assertSameLot(self.days_early_60,
                             wash.best_replacement_lot(self.loss, lots))
 
-    def test_replacement_30_days_after(self):
-        lots = lots_lib.Lots([self.days_after_30])
-        self.assertSameLot(self.days_after_30,
+    def test_replacement_60_days_after(self):
+        lots = lots_lib.Lots([self.days_after_60])
+        self.assertSameLot(self.days_after_60,
                             wash.best_replacement_lot(self.loss, lots))
 
     def test_replacement_is_unsold(self):
