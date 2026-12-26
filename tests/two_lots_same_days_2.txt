@@ -3,3 +3,6 @@ It should have the same result.
 
 When two lots are bought on the same day and sold on the same day, one lot
 should be used as a replacement for the other lot.
+
+In Spain, as expected here: lots sold the same day do not replace each other, as none of
+those shares are left after the sale (DGT V0913-08, 1st phase, A, case 1).

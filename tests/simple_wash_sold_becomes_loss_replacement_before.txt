@@ -1,1 +1,5 @@
 This is a simple wash sale, where the replacement was bought before the loss was sold, and the replacement becomes a loss.
+
+In Spain, as expected here: the blocked loss is not added to the basis, so the replacement
+keeps its own gain or loss. The blocked loss waits apart, in Washes, until a
+definitive sale (DGT V0913-08, 2nd phase; V2237-09).

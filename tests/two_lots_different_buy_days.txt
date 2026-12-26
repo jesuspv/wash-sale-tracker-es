@@ -3,3 +3,6 @@ https://github.com/adlr/wash-sale-calculator/issues/7
 
 Two overlapping lots, which are sold on the same day but bought on different
 days, should wash against each other.
+
+In Spain, as expected here: lots sold the same day do not replace each other, as none of
+those shares are left after the sale (DGT V0913-08, 1st phase, A, case 1).

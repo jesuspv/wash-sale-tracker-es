@@ -67,15 +67,16 @@ class Lot(object):
                 used to indicate that multiple entries are part of the same
                 logical lot. An empty string indicates that this is a unique
                 lot.
-            replacement_for: A list of strings, possibly empty, the buy lots,
-                possibly a chain of them, that this is a replacement for.
+            replacement_for: A list of strings, possibly empty, the buy lots
+                whose losses are in washes.
             is_replacement: A boolean, if true then this lot has been used as
                 replacement shares. Useful because a lot can only be used as
                 replacement shares once.
             loss_processed: A boolean, whether this lot is a loss and has
                 already been processed for a potential wash sale.
-            washes: A list of tuples (YEAR,LOSS) tracking the losses by year that
-                are propagated from the loss lots.
+            washes: A list of tuples (YEAR,LOSS), the blocked losses that this
+                sale releases or, if unsold, that are still blocked, by the year
+                of the sale that made them. LOSS is a negative number of cents.
         """
         self.num_shares = num_shares
         self.symbol = symbol
@@ -107,7 +108,7 @@ class Lot(object):
             True if this lot was sold for a loss. False if it was sold for a
             gain, or it has not been sold.
         """
-        if self.sell_date and self.proceeds < self.adjusted_basis:
+        if self.sell_date and self.proceeds < self.basis:
             return True
         return False
 
@@ -127,7 +128,8 @@ class Lot(object):
                 self.buy_lot == other.buy_lot and
                 self.replacement_for == other.replacement_for and
                 self.is_replacement == other.is_replacement and
-                self.loss_processed == other.loss_processed)
+                self.loss_processed == other.loss_processed and
+                self.washes == other.washes)
 
     def __ne__(self, other):
         return not self == other
@@ -171,7 +173,7 @@ class Lot(object):
             if a.form_position < b.form_position:
                 return -1
             return 1
-        return a._lot_number < b._lot_number
+        return a._lot_number - b._lot_number
 
     @staticmethod
     def cmp_by_original_buy_date(a, b):
@@ -188,7 +190,7 @@ class Lot(object):
             if a.form_position < b.form_position:
                 return -1
             return 1
-        return a._lot_number < b._lot_number
+        return a._lot_number - b._lot_number
 
     @staticmethod
     def cmp_by_sell_date(a, b):
@@ -205,7 +207,7 @@ class Lot(object):
             if a.form_position < b.form_position:
                 return -1
             return 1
-        return a._lot_number < b._lot_number
+        return a._lot_number - b._lot_number
 
     def show_washes(self):
         return '|'.join(map(lambda w: str(w[0]) + ':' + str(w[1]), self.washes))
@@ -274,12 +276,17 @@ class Lots(object):
         """Returns the list of Lot objects."""
         return self._lots
 
-    def add(self, lot):
+    def add(self, lot, after=None):
         """Adds a lot to this object.
 
         Args:
             lot: The Lot to add.
+            after: The Lot to add it next to, or None to add it at the end.
         """
+        for i, other in enumerate(self._lots):
+            if other is after:
+                self._lots.insert(i + 1, lot)
+                return
         self._lots.append(lot)
 
     def size(self):
@@ -295,6 +302,8 @@ class Lots(object):
         This is different than __eq__ because the individual Lot objects do not
         need to have the same id(), just be equivalent.
         """
+        if len(self._lots) != len(other._lots):
+            return False
         for this, that in zip(self._lots, other._lots):
             if this != that:
                 return False

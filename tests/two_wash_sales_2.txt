@@ -1,1 +1,5 @@
 The first lot is a loss and cause a wash sale. The first lot washes against the second, at which point the second lot becomes a loss and causes a wash sale. The second lot washes against the third.
+
+In Spain, as expected here: the blocked loss is not added to the basis, so the replacement
+keeps its own gain or loss. The blocked loss waits apart, in Washes, until a
+definitive sale (DGT V0913-08, 2nd phase; V2237-09).

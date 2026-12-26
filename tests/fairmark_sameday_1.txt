@@ -23,3 +23,6 @@ disallowed loss is added to the basis of the second block of stock and
 reduces the gain (or turns the gain into a loss). The IRS will not
 prevent you from offsetting the gain with the loss in this situation,
 even though both sales took place on the same day.
+
+In Spain, as expected here: lots sold the same day do not replace each other, as none of
+those shares are left after the sale (DGT V0913-08, 1st phase, A, case 1).

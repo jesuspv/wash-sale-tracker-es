@@ -1,6 +1,32 @@
+"""Losses blocked by repurchases, under the Spanish income tax (IRPF).
+
+The rules are those of art. 33.5.f of the LIRPF, as read by the Spanish tax
+authority (DGT) in these binding rulings, copied in doc/dgt:
+
+    V0913-08  The main one: the whole procedure, with worked examples.
+    V2237-09  Same procedure. Counts the two months from date to date.
+    V0248-18  Chains of repurchases, with sales at a gain in between.
+    V0515-16  A sale at a gain can keep a loss blocked too. (Its one year for
+              US markets is superseded by V0778-25.)
+    V0778-25  NYSE and Nasdaq: two months, as in the EU. Markets that are not
+              regulated or equivalent have one year (art. 33.5.g), which is not
+              supported here.
+    V0571-21  A blocked loss does not belong to the shares that replaced it. A
+    V1760-23  definitive sale of any shares releases the oldest losses, share by
+    V0046-20  share. Selling everything for good releases them all (V1760-23).
+    V1294-22  Same, in a sale that is only definitive in part.
+    V3282-18  Of the purchases before the sale, the rest of the one being sold is
+              the last to count.
+    V0279-25  A repurchase blocks the shares sold at a loss first, even if the
+              sale as a whole made a gain.
+
+Check any change against them. wash_test.py has their examples.
+"""
+
 import argparse
 import calendar
 import copy
+import datetime
 from functools import cmp_to_key
 import lots as lots_lib
 import logger as logger_lib
@@ -9,229 +35,197 @@ def _add_months(date, months):
     """Same day of another month, or that month's last day if it is shorter.
 
     This is how Spanish law counts periods set in months (art. 5.1 of the
-    Civil Code).
+    Civil Code, applied by V2237-09).
     """
     year, month = divmod(date.year * 12 + date.month - 1 + months, 12)
     month += 1
     day = min(date.day, calendar.monthrange(year, month)[1])
     return date.replace(year=year, month=month, day=day)
 
-def _split_lot(num_shares, lot, lots, logger, type_of_lot,
-               existing_loss_lot=None, existing_replacement_lot=None):
-    """Splits lot and adds the new lot to lots.
+def _split_lot(num_shares, lot, lots):
+    """Splits a lot in two, without losing or creating a cent.
 
     Args:
-        num_shares: An integer, the number of shares that lot should contain.
-            The split out lot will contain lot.num_shares - num_shares.
+        num_shares: An integer, the number of shares that lot will keep.
         lot: A Lot object to split.
-        lots: A Lots object to add the new lot to.
-        logger: A logger_lib.Logger.
-        type_of_lot: Either 'loss' or 'replacement'
-        existing_loss_lot: A Lot or None, used to indicate the Lot that is a
-            loss if replacement shares are being split
-        existing_replacement_lot: A Lot or None, used to indicate the Lot that
-            is a replacement if loss shares are being split
+        lots: A Lots object, where the new lot is added next to lot.
+    Returns:
+        A Lot object with the rest of the shares.
     """
-    existing_lot_portion = float(num_shares) / float(lot.num_shares)
-    new_lot_portion = float(lot.num_shares - num_shares) / float(lot.num_shares)
-
+    portion = num_shares / lot.num_shares
     new_lot = copy.deepcopy(lot)
 
-    if lot.washes:
-        lot    .washes = [(y, int(round(existing_lot_portion * v))) for y, v in lot    .washes]
-        new_lot.washes = [(y, int(round(     new_lot_portion * v))) for y, v in new_lot.washes]
+    for field in ('basis', 'adjusted_basis', 'proceeds', 'adjustment'):
+        total = getattr(lot, field)
+        kept = int(round(total * portion))
+        setattr(lot, field, kept)
+        setattr(new_lot, field, total - kept)
 
     new_lot.num_shares -= num_shares
-    new_lot.basis = int(round(new_lot.basis * new_lot_portion))
-    new_lot.adjusted_basis = int(round(new_lot.adjusted_basis *
-                                       new_lot_portion))
-    new_lot.proceeds = int(round(new_lot.proceeds * new_lot_portion))
-    new_lot.adjustment = int(round(new_lot.adjustment * new_lot_portion))
-    lots.add(new_lot)
-
     lot.num_shares = num_shares
-    lot.basis = int(round(lot.basis * existing_lot_portion))
-    lot.adjusted_basis = int(round(lot.adjusted_basis * existing_lot_portion))
-    lot.proceeds = int(round(lot.proceeds * existing_lot_portion))
-    lot.adjustment = int(round(lot.adjustment * existing_lot_portion))
+    lots.add(new_lot, after=lot)
+    return new_lot
 
-    loss_lots = [lot] if type_of_lot == 'loss' else [existing_loss_lot]
-    split_off_loss_lots = [new_lot] if type_of_lot == 'loss' else []
-    replacement_lots = (
-            [lot] if type_of_lot == 'replacement' else
-            [existing_replacement_lot])
-    split_off_replacement_lots = (
-            [new_lot] if type_of_lot == 'replacement' else [])
-    logger.print_lots('Split {} in two'.format(type_of_lot),
-                      lots,
-                      loss_lots=loss_lots,
-                      split_off_loss_lots=split_off_loss_lots,
-                      replacement_lots=replacement_lots,
-                      split_off_replacement_lots=split_off_replacement_lots)
-
-def best_replacement_lot(loss_lot, lots):
-    """Finds the best replacement lot for a loss lot.
-
-    The search starts from the earliest buy, and continues forward in time. A
-    replacement lot must be within two months on either side of the loss sale, not
-    be part of the same lot, and not already have been used as a replacement.
-    If there is only one lot bought on the first such day, then that is
-    returned. It may be for fewer, the same, or more shares than the loss lot.
-    If there are multiple lots bought on the first such day, then the one sold
-    earliest is chosen. If there are multiple lots bought and sold on the same
-    day, then the first lot by form position is chosen. For this reason, it is
-    best to set a unique form position for each input line.
-
-    If a potential replacement lot is sold before the loss lot is sold, that
-    potential replacement lot is not considered. The reason for this is that it
-    can push a loss arbitrarily far in the past, which means that it would be
-    possible that subsequent year's tax returns would need to be amended. This
-    seems wrong, so we don't allow for it. But there doesn't seem to be any IRS
-    ruling on this issue, so it's up in the air whether this would present a
-    problem. But IANACPA/IANAL.
+def repurchased_lots(sell_date, lots):
+    """Finds the purchases that count as a repurchase of what was sold.
 
     Args:
-        loss_lot: A Lot object, which is a loss that should be washed.
+        sell_date: A datetime.date, the day of the sale.
         lots: A Lots object, the full set of lots.
     Returns:
-        A Lot object, the best replacement lot, or None if there is none. May
-        have more or fewer shares than the loss_lot.
+        A list of Lot objects, oldest first, except that what is left of the
+        purchases being sold goes last (V3282-18, V1760-23).
     """
-    # Replacement lots must be chosen oldest first.
+    # Both ends included, from date to date (V2237-09).
+    window_start = _add_months(sell_date, -2)
+    window_end = _add_months(sell_date, 2)
+
+    # Exception of V0913-08 (1st phase, A): earlier purchases do not count if
+    # there was only one and no shares were held when the two months started.
+    earlier_purchases = {lot.buy_lot for lot in lots
+                         if window_start <= lot.buy_date <= sell_date}
+    held_at_start = any(
+        lot.buy_date < window_start and
+        (lot.sell_date is None or lot.sell_date >= window_start)
+        for lot in lots)
+    if len(earlier_purchases) == 1 and not held_at_start:
+        window_start = sell_date + datetime.timedelta(days=1)
+
     lots.sort(key=cmp_to_key(lots_lib.Lot.cmp_by_original_buy_date))
-    window_start = _add_months(loss_lot.sell_date, -2)
-    window_end = _add_months(loss_lot.sell_date, 2)
-    possible_replacement_lots = []
-    for lot in lots:
-        if not window_start <= lot.buy_date <= window_end:
-            # Spanish anti-loss rule (art. 33.5.f LIRPF): replacement lot must
-            # be within two months on either side of the loss sale, both ends
-            # included.
-            continue
-        if loss_lot is lot or (loss_lot.buy_lot != '' and
-                               loss_lot.buy_lot == lot.buy_lot):
-            # A lot cannot wash against itself.
-            continue
-        if lot.is_replacement:
-            # This lot was already used as a replacement lot, and a lot can
-            # only be used as a replacement once, per 26 CFR 1.1091-1(e) (the
-            # "one bite of the apple" rule).
-            continue
-        if lot.buy_lot in loss_lot.replacement_for:
-            # If the loss_lot was already a replacement for the lot, then don't
-            # also replace in the other direction.  This prevents a loop so
-            # that if you have two losses A and B, then B is a replacement for
-            # A, or A is a replacement for B, but they are not both
-            # replacements.
-            continue
-        if lot.sell_date and lot.sell_date < loss_lot.sell_date:
-            # Don't select lots that were sold before the loss. See the
-            # docstring for the reasoning behind this.
-            continue
-        if lot.loss_processed:
-            # Don't select lots that were already processed as a loss, since
-            # that would cause the basis to increase, leading to a loop where
-            # it would make another lot be adjusted more.
-            continue
-        possible_replacement_lots.append(lot)
+    being_sold = {lot.buy_lot for lot in lots if lot.sell_date == sell_date}
+    return sorted([
+        lot for lot in lots
+        if lot.num_shares and window_start <= lot.buy_date <= window_end
+        # A purchase cannot block two losses (V0913-08, 1st phase, end).
+        and not lot.is_replacement
+        # Earlier purchases only count up to the shares still held after the
+        # sale (V0913-08, 1st phase, A, cases 1 to 3). As the oldest shares are
+        # sold first, those are the ones not sold by the end of that day.
+        # shortcut: sales have no time, so what is bought and sold on the day of
+        # the sale never counts; add the time if intraday trades matter.
+        and (lot.sell_date is None or lot.sell_date > sell_date)],
+        key=lambda lot: lot.buy_lot in being_sold)
 
-    if not possible_replacement_lots:
-        return None
-    return possible_replacement_lots[0]
+def _release_losses(num_shares, lot, pending):
+    """Takes the oldest blocked losses out of pending, and gives them to a lot.
 
-def earliest_loss_lot(lots):
-    """Finds the first loss sale that has not already been processed.
+    They travel in washes, apart from the basis: a sale at a gain is taxed in
+    full, and releases them too if it is definitive, "con independencia de que
+    determinen ganancias o pérdidas" (V0913-08, 2nd phase; V2237-09; V0515-16;
+    V0248-18). US rules add them to the basis instead.
 
     Args:
-        lots: A Lots object, the full set of lots to search through.
-    Returns:
-        A Lot, or None.
+        num_shares: An integer, how many shares release the loss of as many, or
+            None to release everything.
+        lot: The Lot object that gets the losses.
+        pending: A list of [number of shares, year, loss, buy lot], oldest first.
     """
-    lots.sort(key=cmp_to_key(lots_lib.Lot.cmp_by_sell_date))
-    for lot in lots:
-        if not lot.is_loss():
-            continue
-        if lot.loss_processed:
-            continue
-        return lot
-    return None
+    while pending and num_shares != 0:
+        shares, year, loss, buy_lot = pending[0]
+        taken = shares if num_shares is None else min(shares, num_shares)
+        released = int(round(loss * taken / shares))
+        lot.washes.append((year, released))
+        lot.replacement_for.append(buy_lot)
+        if taken == shares:
+            pending.pop(0)
+        else:
+            pending[0] = [shares - taken, year, loss - released, buy_lot]
+        if num_shares is not None:
+            num_shares -= taken
 
-def wash_one_lot(loss_lot, lots, logger=logger_lib.NullLogger()):
-    """Performs a single wash.
+def wash_one_sale(sell_date, lots, pending, logger=logger_lib.NullLogger()):
+    """Blocks the losses of the shares sold one day that were repurchased.
 
-    Given a single loss lot, finds replacement lot(s) and adjusts their basis
-    and buy date in place.
-
-    If the loss lot needs to be split into multiple parts (because the
-    replacement lots are for fewer shares) then it will be split into two parts
-    and the wash will be performed for only the first part. The second part can
-    be taken care of by another call to this method with it passed in as the
-    loss_lot.
-
-    If the replacement lot needs to be split into multiple parts (because the
-    replacement lot has more shares than the loss lot) then it will be split
-    and the second part of the lot will be added to lots.
-
-    A replacement lot is one that is purchased within two months of the loss_lot's
-    sale, not already used as a replacement, and not part of the same lot as
-    the loss_lot.
+    All the sales of a day are taken as one. If only some of the shares were
+    repurchased, those are the ones sold at a loss first (V0279-25), and among
+    them the newest (V0913-08, section 2). The rest are a definitive sale: their
+    own loss counts, and each share releases the loss of one blocked share,
+    oldest first (V0571-21, V1760-23, V0046-20).
 
     Args:
-        loss_lot: A Lot object, which is a loss that should be washed.
-        lots: A Lots object, the full set of lots.
+        sell_date: A datetime.date.
+        lots: A Lots object, the full set of lots. Lots are split in place.
+        pending: The blocked losses, as in _release_losses. Changed in place.
         logger: A logger_lib.Logger.
     """
-    replacement_lot = best_replacement_lot(loss_lot, lots)
-    if not replacement_lot:
-        logger.print_lots('No replacement lot', lots, loss_lots=[loss_lot])
-        loss_lot.loss_processed = True
+    lots.sort(key=cmp_to_key(lots_lib.Lot.cmp_by_original_buy_date))
+    # A row may have 0 shares, if a fraction of a share was rounded down.
+    sold = [lot for lot in lots
+            if lot.sell_date == sell_date and lot.num_shares]
+    if not sold or not (pending or any(lot.is_loss() for lot in sold)):
         return
 
-    logger.print_lots('Found replacement lot',
-                      lots,
-                      loss_lots=[loss_lot],
-                      replacement_lots=[replacement_lot])
+    replacements = repurchased_lots(sell_date, lots)
+    num_sold = sum(lot.num_shares for lot in sold)
+    num_definitive = max(
+        num_sold - sum(lot.num_shares for lot in replacements), 0)
+    logger.print_lots(
+        'Sale of {}: {} shares, {} of them definitive'.format(
+            sell_date, num_sold, num_definitive),
+        lots, loss_lots=sold, replacement_lots=replacements)
 
-    # There is a replacement lot. If it is not for the same number of shares as
-    # the loss lot, split the larger one.
-    if loss_lot.num_shares > replacement_lot.num_shares:
-        _split_lot(replacement_lot.num_shares, loss_lot, lots, logger, 'loss',
-                   existing_replacement_lot=replacement_lot)
-    elif replacement_lot.num_shares > loss_lot.num_shares:
-        _split_lot(loss_lot.num_shares, replacement_lot, lots, logger,
-                   'replacement', existing_loss_lot=loss_lot)
+    all_definitive = num_definitive == num_sold
+    sold.sort(key=lots_lib.Lot.is_loss)
+    for lot in sold:
+        blocked = lot
+        if num_definitive:
+            blocked = None
+            if lot.num_shares > num_definitive:
+                blocked = _split_lot(num_definitive, lot, lots)
+            num_definitive -= lot.num_shares
+            _release_losses(lot.num_shares, lot, pending)
+        while blocked:
+            replacement = replacements.pop(0)
+            rest = None
+            if blocked.num_shares > replacement.num_shares:
+                rest = _split_lot(replacement.num_shares, blocked, lots)
+            elif replacement.num_shares > blocked.num_shares:
+                replacements.insert(
+                    0, _split_lot(blocked.num_shares, replacement, lots))
+            replacement.is_replacement = True
+            if blocked.is_loss():
+                loss = blocked.proceeds - blocked.basis
+                blocked.adjustment_code = 'W'
+                blocked.adjustment = -loss
+                pending.append(
+                    [blocked.num_shares, sell_date.year, loss, blocked.buy_lot])
+            blocked = rest
 
-    # Now the loss_lot and replacement_lot have the same number of shares.
-    loss_lot.loss_processed = True
-    loss_lot.adjustment_code = 'W'
-    loss_lot.adjustment = loss_lot.adjusted_basis - loss_lot.proceeds
-    replacement_lot.is_replacement = True
-    replacement_lot.replacement_for.extend(loss_lot.replacement_for)
-    replacement_lot.replacement_for.append(loss_lot.buy_lot)
-    replacement_lot.washes.extend(loss_lot.washes)
-    replacement_lot.washes.append((loss_lot.sell_date.year, loss_lot.proceeds - loss_lot.basis))
-    replacement_lot.adjusted_basis += loss_lot.adjustment
-    replacement_lot.adjusted_buy_date -= (
-        loss_lot.sell_date - loss_lot.adjusted_buy_date)
+    # A definitive sale of everything releases what is left (V1760-23).
+    held = any(lot.num_shares and lot.buy_date <= sell_date and
+               (lot.sell_date is None or lot.sell_date > sell_date)
+               for lot in lots)
+    if all_definitive and not held:
+        _release_losses(None, sold[-1], pending)
 
-    logger.print_lots('Adjusted basis and buy date',
-                      lots,
-                      loss_lots=[loss_lot],
-                      replacement_lots=[replacement_lot])
+    for lot in lots:
+        if lot.sell_date == sell_date:
+            lot.loss_processed = lot.is_loss() or bool(lot.washes)
+
+    logger.print_lots('Losses moved', lots)
 
 def wash_all_lots(lots, logger=logger_lib.NullLogger()):
-    """Performs wash sales of all the lots.
+    """Blocks and releases the losses of all the sales, in chronological order.
+
+    The losses still blocked at the end are left in the oldest unsold
+    lot, although they do not belong to any.
 
     Args:
-        lots: A Lots object.
+        lots: A Lots object, with all the trades since the first purchase.
         logger: A logger_lib.Logger.
     """
-    while True:
-        loss_lot = earliest_loss_lot(lots)
-        if not loss_lot:
-            break
-        logger.print_lots('Found loss', lots, loss_lots=[loss_lot])
-        wash_one_lot(loss_lot, lots, logger)
+    if any(lot.loss_processed or lot.washes for lot in lots):
+        raise ValueError('These lots are the output of a previous run. '
+                         'Use the original trades instead.')
+
+    pending = []
+    for sell_date in sorted({lot.sell_date for lot in lots if lot.sell_date}):
+        wash_one_sale(sell_date, lots, pending, logger)
+
+    if pending:
+        lots.sort(key=cmp_to_key(lots_lib.Lot.cmp_by_original_buy_date))
+        _release_losses(
+            None, next(lot for lot in lots if lot.sell_date is None), pending)
 
 def main():
     parser = argparse.ArgumentParser()

@@ -1,1 +1,4 @@
 There is a wash sale for all the loss shares. The loss has a larger number of shares than the replacement, so it is split. The replacement has not been sold.
+
+In Spain, as expected here: the loss that is not blocked is the one of the oldest shares
+(DGT V0913-08, section 2), and the blocked one is not added to the basis.
